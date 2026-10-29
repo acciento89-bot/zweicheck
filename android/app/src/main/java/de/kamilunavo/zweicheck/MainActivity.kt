@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -227,7 +228,7 @@ private fun ZweiCheckApp(activity: MainActivity) {
         }
     }
 
-    MaterialTheme(colorScheme = ZweiCheckColors, shapes = MaterialTheme.shapes.copy(
+    MaterialTheme(colorScheme = ZweiCheckColors, typography = brandedTypography(), shapes = MaterialTheme.shapes.copy(
         small = RoundedCornerShape(12.dp),
         medium = RoundedCornerShape(18.dp),
         large = RoundedCornerShape(26.dp),
@@ -463,7 +464,7 @@ private fun ZweiCheckApp(activity: MainActivity) {
 
 @Composable
 private fun AppNavItem(selected: Boolean, onClick: () -> Unit, icon: ImageVector, label: String) {
-    Surface(onClick = onClick, color = if (selected) Teal.copy(alpha = 0.12f) else Color.Transparent, shape = RoundedCornerShape(18.dp), modifier = Modifier.width(88.dp).padding(vertical = 5.dp)) {
+    Surface(onClick = onClick, color = if (selected) Teal.copy(alpha = 0.12f) else Color.Transparent, shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 4.dp, bottomStart = 4.dp), modifier = Modifier.width(88.dp).heightIn(min = 60.dp).padding(vertical = 5.dp)) {
         Column(Modifier.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = label, tint = if (selected) Teal else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
             Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) Teal else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -535,15 +536,15 @@ private fun PlanCard(title: String, subtitle: String, icon: ImageVector, accent:
 
 @Composable
 private fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+    Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 4.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp), colors = CardDefaults.cardColors(containerColor = Color.White), border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = .3f)), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.padding(18.dp), content = content)
     }
 }
 
 @Composable
 private fun PrimaryAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(16.dp)) {
-        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 66.dp), shape = RoundedCornerShape(24.dp)) {
+        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 6.dp))
     }
 }
 
@@ -677,8 +678,9 @@ private fun HomeScreen(
         checks.firstOrNull()?.let { newest ->
             item {
                 AppCard {
-                    Text("Letzte Prüfung", fontWeight = FontWeight.Bold)
-                    Text(newest.categoryLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                    Text("Letzte Prüfung", color = Navy, fontSize = 14.sp)
+                    Text(newest.categoryLabel, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 18.dp))
+                    Text("Rückmeldung", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                     Text(
                         if (newest.status == "open" || newest.status == "pending") "Wartet auf Rückmeldung" else newest.recommendationLabel ?: "Beantwortet",
                         color = if (newest.status == "open" || newest.status == "pending") Orange else Teal,
