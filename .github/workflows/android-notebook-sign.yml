@@ -1,6 +1,19 @@
-name: ZweiCheck notebook 1.1 central signed bundle (manual, no Play upload)
-'on':
-  workflow_dispatch: {}
+name: ZweiCheck Android 1.2.0 signed update (manual, no store upload)
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful exact-main Android source run for this commit
+        required: true
+        type: string
+      source_artifact_id:
+        description: Immutable unsigned 1.2.0 (6) artifact ID
+        required: true
+        type: string
+      source_artifact_digest:
+        description: Official GitHub sha256 archive digest
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -8,18 +21,18 @@ concurrency:
   cancel-in-progress: false
 env:
   PACKAGE_NAME: de.kamilunavo.zweicheck
-  VERSION_CODE: '5'
-  VERSION_NAME: 1.1.0
+  VERSION_CODE: '6'
+  VERSION_NAME: 1.2.0
   BUNDLETOOL_URL: https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
   BUNDLETOOL_SHA256: 378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584
   CENTRAL_SHA1: BCF2337D41E617C03BCAE698C09D1523654BD790
   CENTRAL_SHA256: 7985BD6B33711BACA7E6BA722C2B3870EBBC802F7DB4A7BC1206BDAE51C4D5D6
-  SOURCE_RUN_ID: '39868306898'
-  SOURCE_COMMIT: 4977859d48ce74ac843752192596af3ffe515c3c
-  SOURCE_ARTIFACT_ID: '12465202219'
-  SOURCE_ARTIFACT_NAME: ZweiCheck-1.1.0-5-unsigned-review
-  SOURCE_ARTIFACT_DIGEST: sha256:d2e4135a3c9c3522f9ed59ef8b698bb288fe264981734e1ea4c6ea3976642827
-  SOURCE_AAB_BASENAME: app-release.aab
+  SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+  SOURCE_COMMIT: ${{ github.sha }}
+  SOURCE_ARTIFACT_ID: ${{ inputs.source_artifact_id }}
+  SOURCE_ARTIFACT_NAME: ZweiCheck-1.2.0-6-unsigned-review
+  SOURCE_ARTIFACT_DIGEST: ${{ inputs.source_artifact_digest }}
+  SOURCE_AAB_ENTRY: app/build/outputs/bundle/release/app-release.aab
 jobs:
   prepare:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.repository == 'acciento89-bot/zweicheck'
@@ -49,16 +62,28 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
+        [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+        [[ "$SOURCE_ARTIFACT_ID" =~ ^[0-9]+$ ]]
+        [[ "$SOURCE_ARTIFACT_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
         api="https://api.github.com/repos/$GITHUB_REPOSITORY"
         headers=(-H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28')
         curl -fsS "${headers[@]}" "$api/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/source-run.json"
-        jq -e --arg sha "$SOURCE_COMMIT" --arg repo "$GITHUB_REPOSITORY" --argjson run "$SOURCE_RUN_ID" '.id == $run and .path == ".github/workflows/android-ci.yml" and .event == "push" and .head_sha == $sha and .head_branch == "android/notebook-release5" and .status == "completed" and .conclusion == "success" and .repository.full_name == $repo and .head_repository.full_name == $repo' "$RUNNER_TEMP/source-run.json"
+        jq -e --arg sha "$SOURCE_COMMIT" --arg repo "$GITHUB_REPOSITORY" --argjson run "$SOURCE_RUN_ID" '.id == $run and .path == ".github/workflows/android-ci.yml" and (.event == "push" or .event == "workflow_dispatch") and .head_sha == $sha and .head_branch == "main" and .status == "completed" and .conclusion == "success" and .repository.full_name == $repo and .head_repository.full_name == $repo' "$RUNNER_TEMP/source-run.json"
         curl -fsS "${headers[@]}" "$api/actions/runs/$SOURCE_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/source-jobs.json"
         jq -e '.total_count <= 100 and ([.jobs[] | select(.name == "build" and .status == "completed" and .conclusion == "success")] | length) == 1' "$RUNNER_TEMP/source-jobs.json"
         curl -fsS "${headers[@]}" "$api/actions/artifacts/$SOURCE_ARTIFACT_ID" > "$RUNNER_TEMP/source-artifact.json"
-        jq -e --arg digest "$SOURCE_ARTIFACT_DIGEST" --arg name "$SOURCE_ARTIFACT_NAME" --arg sha "$SOURCE_COMMIT" --argjson run "$SOURCE_RUN_ID" --argjson artifact "$SOURCE_ARTIFACT_ID" '.id == $artifact and .name == $name and .expired == false and .digest == $digest and .workflow_run.id == $run and .workflow_run.head_sha == $sha and .workflow_run.head_branch == "android/notebook-release5"' "$RUNNER_TEMP/source-artifact.json"
+        jq -e --arg digest "$SOURCE_ARTIFACT_DIGEST" --arg name "$SOURCE_ARTIFACT_NAME" --arg sha "$SOURCE_COMMIT" --argjson run "$SOURCE_RUN_ID" --argjson artifact "$SOURCE_ARTIFACT_ID" '.id == $artifact and .name == $name and .expired == false and .digest == $digest and .workflow_run.id == $run and .workflow_run.head_sha == $sha and .workflow_run.head_branch == "main"' "$RUNNER_TEMP/source-artifact.json"
         curl --fail --silent --show-error --location "${headers[@]}" "$api/actions/artifacts/$SOURCE_ARTIFACT_ID/zip" -o "$RUNNER_TEMP/source.zip"
         printf '%s  %s\n' "${SOURCE_ARTIFACT_DIGEST#sha256:}" "$RUNNER_TEMP/source.zip" | sha256sum --check --strict
+        python3 - <<'PYARCHIVE'
+        import os, pathlib, zipfile
+        with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP']) / 'source.zip') as z:
+            names = z.namelist()
+            assert len(names) == len(set(names)), 'Duplicate artifact entries'
+            assert all(n and not n.startswith('/') and '\\' not in n and all(p not in ('..', '.') for p in n.rstrip('/').split('/')) and '//' not in n and ':' not in n.split('/')[0] for n in names), 'Unsafe artifact path'
+            assert all(not i.flag_bits & 1 for i in z.infolist()), 'Encrypted artifact entries'
+            assert [n for n in names if n.lower().endswith('.aab')] == [os.environ['SOURCE_AAB_ENTRY']], 'Wrong exact AAB entry'
+        PYARCHIVE
     - uses: actions/download-artifact@v4
       with:
         artifact-ids: ${{ env.SOURCE_ARTIFACT_ID }}
@@ -76,7 +101,7 @@ jobs:
         root = pathlib.Path(os.environ['RUNNER_TEMP'])
         with zipfile.ZipFile(root / 'source.zip') as z:
             aabs = [n for n in z.namelist() if n.endswith('.aab')]
-            assert len(aabs) == 1 and aabs[0].split('/')[-1] == os.environ['SOURCE_AAB_BASENAME'], aabs
+            assert len(aabs) == 1 and aabs[0] == os.environ['SOURCE_AAB_ENTRY'], aabs
             data = z.read(aabs[0])
         downloaded = list((root / 'downloaded').rglob('*.aab'))
         assert len(downloaded) == 1 and downloaded[0].read_bytes() == data, 'Artifact download mismatch'
