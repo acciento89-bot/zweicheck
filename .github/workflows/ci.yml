@@ -170,3 +170,6 @@ jobs:
             grep -Fq "Datenschutz bei ZweiCheck" /app/privacy.html &&
             grep -Fq "Hilfe und Support" /app/support.html
           '
+      - name: Gebautes Image mit vorhandener Reminder-Benachrichtigung starten
+        timeout-minutes: 8
+        run: bash scripts/ci-startup-notification-regression.sh

@@ -1,4 +1,5 @@
 const db = require('./db');
+const { ensurePushNotificationEventConstraint } = require('./push-notification-schema');
 
 let ready = false;
 
@@ -35,13 +36,9 @@ async function ensureTrustRoutingSchema() {
     );
     CREATE INDEX IF NOT EXISTS check_reassignments_check_idx ON check_reassignments(check_id);
 
-    ALTER TABLE push_notifications
-      DROP CONSTRAINT IF EXISTS push_notifications_event_type_check;
-    ALTER TABLE push_notifications
-      ADD CONSTRAINT push_notifications_event_type_check
-      CHECK (event_type IN ('check_created', 'check_answered', 'check_rerouted'));
   `);
 
+  await ensurePushNotificationEventConstraint();
   ready = true;
 }
 

@@ -1,4 +1,5 @@
 const db = require('./db');
+const { ensurePushNotificationEventConstraint } = require('./push-notification-schema');
 
 const ALLOWED_REMINDER_MINUTES = new Set([5, 15, 30, 60, 120]);
 const AUTO_REROUTE_DELAY_MINUTES = 15;
@@ -67,11 +68,6 @@ async function ensureEscalationSchema() {
         'connection_revoked'
       ));
 
-    ALTER TABLE push_notifications
-      DROP CONSTRAINT IF EXISTS push_notifications_event_type_check;
-    ALTER TABLE push_notifications
-      ADD CONSTRAINT push_notifications_event_type_check
-      CHECK (event_type IN ('check_created', 'check_answered', 'check_rerouted', 'check_reminder'));
 
     CREATE OR REPLACE FUNCTION zc_cancel_check_escalation()
     RETURNS trigger
@@ -112,6 +108,7 @@ async function ensureEscalationSchema() {
     EXECUTE FUNCTION zc_cancel_check_escalation();
   `);
 
+  await ensurePushNotificationEventConstraint();
   schemaReady = true;
 }
 
