@@ -23,12 +23,23 @@ test('actual patched app serves public crawler files and legal pages without cha
     process.chdir(scratch);db=require(path.join(scratch,'server','db'));const {buildApp}=require(path.join(scratch,'server','index'));const app=buildApp();listener=app.listen(0,'127.0.0.1');await new Promise(r=>listener.once('listening',r));const base='http://127.0.0.1:'+listener.address().port;
     const get=async (route,headers={})=>{const r=await fetch(base+route,{headers,redirect:'manual'});return {status:r.status,type:r.headers.get('content-type'),robots:r.headers.get('x-robots-tag'),body:await r.text()};};
     await t.test('robots and sitemap are real static types, canonical host and public URLs only',async()=>{
-      const a=await get('/robots.txt',{'Host':'evil.example.invalid','Cookie':'zc_session=synthetic-cookie'});assert.equal(a.status,200);assert.match(a.type,/^text\/plain/);assert.match(a.body,/Sitemap: https:\/\/zweicheck\.kamilunavo\.com\/sitemap\.xml/);assert.doesNotMatch(a.body,/evil|<html/i);
-      const b=await get('/sitemap.xml',{'Host':'evil.example.invalid'});assert.equal(b.status,200);assert.match(b.type,/^(?:application|text)\/xml/);assert.deepEqual([...b.body.matchAll(/<loc>(.*?)<\/loc>/g)].map(x=>x[1]),['/','/imprint','/privacy','/privacy-choices','/support'].map(x=>origin+x));assert.doesNotMatch(b.body,/evil|\/api\/|\?token|<html/i);
+      const a=await get('/robots.txt',{'Host':'evil.example.invalid','Cookie':'zc_session=synthetic-cookie'});assert.equal(a.status,200);assert.match(a.type,/^text\/plain/);assert.match(a.body,/Sitemap: https:\/\/zweicheck\.kamilunavo\.com\/sitemap\.xml/);assert.doesNotMatch(a.body,/evil|<html/i);assert.deepEqual([...a.body.matchAll(/^Disallow:\s*(.*?)$/gm)].map(x=>x[1]),['/api/','/api$','/health']);
+      const b=await get('/sitemap.xml',{'Host':'evil.example.invalid'});assert.equal(b.status,200);assert.match(b.type,/^(?:application|text)\/xml/);assert.deepEqual([...b.body.matchAll(/<loc>(.*?)<\/loc>/g)].map(x=>x[1]),['/','/privacy','/privacy-choices','/support'].map(x=>origin+x));assert.doesNotMatch(b.body,/evil|\/api\/|\?token|<html/i);
     });
     await t.test('existing public documents and root remain public, static canonical root text',async()=>{
-      for(const [route,title] of [['/imprint','Impressum'],['/privacy','Datenschutz'],['/privacy-choices','Datenschutz-Einstellungen'],['/support','Support']]){const r=await get(route);assert.equal(r.status,200);assert.match(r.type,/^text\/html/);assert.match(r.body,new RegExp('<title>'+title));assert.doesNotMatch(r.body,/id="app"/);assert.equal(r.robots,null);assert.ok(r.body.includes('<link rel="canonical" href="'+origin+route+'">'));}
+      for(const [route,title] of [['/privacy','Datenschutz'],['/privacy-choices','Datenschutz-Einstellungen'],['/support','Support']]){const r=await get(route);assert.equal(r.status,200);assert.match(r.type,/^text\/html/);assert.match(r.body,new RegExp('<title>'+title));assert.doesNotMatch(r.body,/id="app"/);assert.equal(r.robots,null);assert.ok(r.body.includes('<link rel="canonical" href="'+origin+route+'">'));}
       const r=await get('/');assert.equal(r.status,200);assert.match(r.body,/id="app"/);assert.match(r.body,/ZweiCheck – Gemeinsam prüfen/);assert.ok(r.body.includes('<link rel="canonical" href="'+origin+'/">'));assert.match(r.body,/Vertrauensperson/);assert.equal(r.robots,null);assert.match(r.body,/deep-link\.js/);
+    });
+    await t.test('imprint remains a public legal document but all served aliases are noindex',async()=>{
+      const expected=fs.readFileSync(path.join(repo,'imprint.html'),'utf8');
+      for(const route of ['/imprint','/imprint.html','/imprint/','/IMPRINT','/imprint?ref=synthetic']){
+        const r=await get(route);assert.equal(r.status,200);assert.match(r.type,/^text\/html/);
+        assert.match(r.robots,/\bnoindex\b/i);
+        assert.ok(/<meta name="robots" content="noindex(?:,\s*nofollow)?">/i.test(r.body),'HTML noindex missing');
+        assert.ok(r.body.includes('<link rel="canonical" href="'+origin+'/imprint">'));
+        assert.ok(r.body.includes('<h1>Impressum</h1>')&&!r.body.includes('id="app"'));
+        assert.ok(r.body===expected,'imprint response must equal existing static document, never another page');
+      }
     });
     await t.test('auth and noncanonical SPA paths unchanged except noindex',async()=>{
       const auth=await get('/api/auth/me');assert.equal(auth.status,401);assert.match(auth.type,/json/);assert.match(auth.robots,/noindex/);const attachment=await get('/api/attachments/not-real');assert.equal(attachment.status,401);assert.match(attachment.robots,/noindex/);

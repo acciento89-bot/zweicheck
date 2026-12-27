@@ -306,7 +306,8 @@ function buildApp() {
   }
   app.use((req, res, next) => {
     // Crawlers may index only the canonical public entries; API and SPA aliases stay unchanged.
-    const indexable = new Set(['/', '/imprint', '/privacy', '/privacy-choices', '/support']);
+    // The imprint stays reachable but is deliberately not indexed.
+    const indexable = new Set(['/', '/privacy', '/privacy-choices', '/support']);
     if (!indexable.has(req.path) || req.originalUrl.includes('?')) {
       res.set('X-Robots-Tag', 'noindex, nofollow');
     }
